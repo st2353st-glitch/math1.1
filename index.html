@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>方程式傳送門 - 百分數優化版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-user-select: none;
+            background-color: #f1f5f9;
+        }
+        .term-card {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            white-space: nowrap;
+        }
+        
+        .locked {
+            opacity: 0.7;
+            pointer-events: none;
+        }
+
+        /* 確保下一題按鈕在鎖定狀態下依然可以點擊 */
+        #next-btn {
+            pointer-events: auto !important;
+        }
+        
+        .progress-bar {
+            height: 6px;
+            background: #10b981;
+            width: 0%;
+        }
+
+        .eq-row {
+            display: grid;
+            grid-template-columns: minmax(130px, 1fr) 40px minmax(130px, 1fr);
+            align-items: center;
+            width: 100%;
+            font-family: 'Courier New', Courier, monospace;
+            white-space: nowrap;
+        }
+        
+        .eq-left-part { 
+            display: flex;
+            justify-content: flex-end;
+            align-items: center;
+            gap: 0.25rem;
+            padding-right: 0.5rem;
+        }
+        .eq-center-part { 
+            text-align: center; 
+            font-weight: 900; 
+            color: #ef4444; 
+        }
+        .eq-right-part { 
+            display: flex;
+            justify-content: flex-start;
+            align-items: center;
+            gap: 0.25rem;
+            padding-left: 0.5rem;
+        }
+
+        .history-line {
+            animation: fadeIn 0.4s ease-out;
+            min-height: 2.8rem;
+            font-size: 1.1rem;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-5px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .fraction {
+            display: inline-flex;
+            flex-direction: column;
+            vertical-align: middle;
+            text-align: center;
+            font-size: 0.75em;
+            line-height: 1;
+            margin: 0 2px;
+        }
+        .fraction .top { border-bottom: 2px solid currentColor; padding: 0 1px; }
+        .fraction .bottom { padding: 0 1px; }
+
+        .success-glow {
+            box-shadow: 0 0 30px rgba(16, 185, 129, 0.4);
+            border-color: #10b981;
+            transition: all 0.5s ease;
+        }
+        
+        .lv-btn.active {
+            background-color: #4f46e5;
+            color: white;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center p-4">
+
+    <!-- Level 選取按鈕 -->
+    <div class="w-full max-w-3xl flex justify-between gap-2 mb-4">
+        <button onclick="jumpToLevel(1)" id="btn-lv-1" class="lv-btn flex-1 bg-white py-2 rounded-xl font-bold text-slate-500 border-b-4 border-slate-200 hover:bg-slate-50 transition-all">L1</button>
+        <button onclick="jumpToLevel(2)" id="btn-lv-2" class="lv-btn flex-1 bg-white py-2 rounded-xl font-bold text-slate-500 border-b-4 border-slate-200 hover:bg-slate-50 transition-all">L2</button>
+        <button onclick="jumpToLevel(3)" id="btn-lv-3" class="lv-btn flex-1 bg-white py-2 rounded-xl font-bold text-slate-500 border-b-4 border-slate-200 hover:bg-slate-50 transition-all">L3</button>
+        <button onclick="jumpToLevel(4)" id="btn-lv-4" class="lv-btn flex-1 bg-white py-2 rounded-xl font-bold text-slate-500 border-b-4 border-slate-200 hover:bg-slate-50 transition-all">L4</button>
+        <button onclick="jumpToLevel(5)" id="btn-lv-5" class="lv-btn flex-1 bg-white py-2 rounded-xl font-bold text-slate-500 border-b-4 border-slate-200 hover:bg-slate-50 transition-all">L5</button>
+    </div>
+
+    <!-- 頂部資訊 -->
+    <div class="w-full max-w-3xl bg-white rounded-2xl shadow-md p-4 mb-4 flex justify-between items-center border-b-4 border-indigo-200">
+        <div class="flex flex-col">
+            <span class="text-xs text-gray-400 font-bold uppercase tracking-widest">Level Mode</span>
+            <span id="difficulty-label" class="text-lg font-black text-indigo-600 italic">Level 1</span>
+        </div>
+        <div class="flex space-x-6">
+            <div class="text-center">
+                <p class="text-[10px] text-gray-400 font-bold">進度</p>
+                <p class="text-lg font-bold" id="progress">1 / 4</p>
+            </div>
+            <div class="text-center">
+                <p class="text-[10px] text-gray-400 font-bold">積分</p>
+                <p class="text-lg font-bold text-emerald-600" id="score">0</p>
+            </div>
+            <div class="text-center">
+                <p class="text-[10px] text-gray-400 font-bold">計時</p>
+                <p class="text-lg font-bold text-orange-500" id="timer">0.00</p>
+            </div>
+        </div>
+        <button onclick="resetGame()" class="bg-slate-100 text-slate-600 px-3 py-1.5 rounded-lg font-bold text-xs hover:bg-slate-200">重啟</button>
+    </div>
+
+    <!-- 遊戲容器 -->
+    <div id="game-container" class="w-full max-w-3xl bg-white rounded-3xl shadow-xl p-6 md:p-8 relative overflow-hidden">
+        
+        <div id="step-timer-container" class="absolute top-0 left-0 w-full h-1.5 bg-slate-100 hidden">
+            <div id="step-progress" class="progress-bar"></div>
+        </div>
+
+        <div class="flex flex-col items-center mb-6">
+            <div id="question-text" class="text-lg md:text-xl text-center font-bold text-slate-600 mb-6 bg-slate-50 w-full py-3 rounded-xl border border-dashed border-slate-200">
+                載入中...
+            </div>
+            
+            <div id="equation-history" class="w-full bg-slate-50/50 rounded-2xl p-4 flex flex-col space-y-1 border border-slate-100 shadow-inner overflow-x-auto min-h-[160px]">
+                <!-- 歷史記錄區 -->
+            </div>
+        </div>
+
+        <div id="play-area" class="flex flex-col items-center">
+            <div id="main-equation-box" class="w-full bg-white p-6 rounded-3xl border-4 border-slate-100 mb-8 shadow-sm overflow-x-auto">
+                <div class="eq-row text-2xl md:text-4xl">
+                    <div id="eq-left" class="eq-left-part"></div>
+                    <div class="eq-center-part">=</div>
+                    <div id="eq-right" class="eq-right-part text-indigo-600"></div>
+                </div>
+            </div>
+
+            <div id="controls-container" class="w-full min-h-[120px] flex flex-col items-center justify-center text-center">
+                <div id="hint" class="text-indigo-400 font-bold mb-4 bg-indigo-50 px-6 py-2 rounded-full animate-pulse border border-indigo-100">
+                    點擊藍色方塊執行「移項」變號
+                </div>
+                <div id="status-msg" class="hidden flex flex-col items-center">
+                    <p id="status-text" class="text-xl font-black text-emerald-600 mb-4">處理中...</p>
+                    <button id="next-btn" onclick="nextQuestion()" class="hidden bg-emerald-500 text-white px-8 py-3 rounded-2xl font-black shadow-lg hover:bg-emerald-600 active:scale-95 transition-all">下一題 →</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 結算 -->
+        <div id="finish-screen" class="hidden absolute inset-0 bg-white/95 backdrop-blur-sm flex flex-col items-center justify-center p-8 text-center z-20">
+            <div class="bg-indigo-600 text-white w-20 h-20 rounded-full flex items-center justify-center text-4xl mb-6 shadow-lg">✓</div>
+            <h2 class="text-4xl font-black text-slate-800 mb-2">任務達成！</h2>
+            <p class="text-xl text-slate-500 mb-8">你已經精通了各種數值的等式變形運算。</p>
+            <button onclick="resetGame()" class="bg-indigo-600 text-white px-12 py-4 rounded-2xl text-xl font-bold shadow-xl hover:bg-indigo-700 transition-transform active:scale-95">重新開始</button>
+        </div>
+    </div>
+
+    <script>
+        const QUESTIONS_PER_LEVEL = 4;
+        const MOVE_TIME = 1000;
+        const CALC_TIME = 1500;
+        
+        let isLocked = false;
+        let currentIdx = 0;
+        let score = 0;
+        let startTime, timerRunning = false;
+        let currentEqLeft = [], currentEqRight = [], solvedSteps = 0;
+
+        const createQ = (lv, text, left, right, steps, finalAnswers) => ({ 
+            level: lv, text, left, right, steps, finalAnswers 
+        });
+
+        const rawData = [
+            // Level 1: 整數 (加、減、乘、除)
+            createQ(1, "A 加 18 等於 40。", [{id:'A', val:'A', type:'v', label:'A'}, {id:'c', val:'+ 18', type:'c', label:'+ 18', targetOp:'-'}], [{id:'r', val:'40', type:'res', label:'40'}], ['c'], ['22']),
+            createQ(1, "A 減 9 等於 21。", [{id:'A', val:'A', type:'v', label:'A'}, {id:'c', val:'- 9', type:'c', label:'- 9', targetOp:'+'}], [{id:'r', val:'21', type:'res', label:'21'}], ['c'], ['30']),
+            createQ(1, "A 乘 6 等於 42。", [{id:'m', val:'6', type:'m', label:'6', targetOp:'÷'}, {id:'A', val:'A', type:'v', label:'A'}], [{id:'r', val:'42', type:'res', label:'42'}], ['m'], ['7']),
+            createQ(1, "A 除以 8 等於 4。", [{id:'A', val:'A', type:'v', label:'A'}, {id:'m', val:'÷ 8', type:'m', label:'÷ 8', targetOp:'×'}], [{id:'r', val:'4', type:'res', label:'4'}], ['m'], ['32']),
+
+            // Level 2: 括號 (加、減、乘、除)
+            createQ(2, "(A 加 4) 乘 3 等於 27。", 
+                [{id:'m', val:'3', type:'m', label:'3', targetOp:'÷'}, {id:'b1', val:'(', type:'b', label:'('}, {id:'A', val:'A', type:'v', label:'A'}, {id:'c', val:'+ 4', type:'c', label:'+ 4', targetOp:'-'}, {id:'b2', val:')', type:'b', label:')'}], 
+                [{id:'r', val:'27', type:'res', label:'27'}], ['m', 'c'], ['9', '5']),
+            createQ(2, "(A 減 10) 除以 2 等於 8。", 
+                [{id:'b1', val:'(', type:'b', label:'('}, {id:'A', val:'A', type:'v', label:'A'}, {id:'c', val:'- 10', type:'c', label:'- 10', targetOp:'+'}, {id:'b2', val:')', type:'b', label:')'}, {id:'m', val:'÷ 2', type:'m', label:'÷ 2', targetOp:'×'}], 
+                [{id:'r', val:'8', type:'res', label:'8'}], ['m', 'c'], ['16', '26']),
+            createQ(2, "A 乘 5 再加 7 等於 32。", 
+                [{id:'m', val:'5', type:'m', label:'5', targetOp:'÷'}, {id:'A', val:'A', type:'v', label:'A'}, {id:'c', val:'+ 7', type:'c', label:'+ 7', targetOp:'-'}], 
+                [{id:'r', val:'32', type:'res', label:'32'}], ['c', 'm'], ['25', '5']),
+            createQ(2, "A 除以 4 再減 6 等於 2。", 
+                [{id:'A', val:'A', type:'v', label:'A'}, {id:'m', val:'÷ 4', type:'m', label:'÷ 4', targetOp:'×'}, {id:'c', val:'- 6', type:'c', label:'- 6', targetOp:'+'}], 
+                [{id:'r', val:'2', type:'res', label:'2'}], ['c', 'm'], ['8', '32']),
+
+            // Level 3: 分數
+            createQ(3, "A 加 三分之二 等於 2。", [{id:'A', val:'A', type:'v', label:'A'}, {id:'c', val:'+ 2/3', type:'c', label:'+ <div class="fraction"><div class="top">2</div><div class="bottom">3</div></div>', targetOp:'-'}], [{id:'r', val:'2', type:'res', label:'2'}], ['c'], ['1 <div class="fraction"><div class="top">1</div><div class="bottom">3</div></div>']),
+            createQ(3, "A 減 二分之一 等於 三分之一。", [{id:'A', val:'A', type:'v', label:'A'}, {id:'c', val:'- 1/2', type:'c', label:'- <div class="fraction"><div class="top">1</div><div class="bottom">2</div></div>', targetOp:'+'}], [{id:'r', val:'1/3', type:'res', label:'<div class="fraction"><div class="top">1</div><div class="bottom">3</div></div>'}], ['c'], ['<div class="fraction"><div class="top">5</div><div class="bottom">6</div></div>']),
+            createQ(3, "A 乘 四分之三 等於 15。", [{id:'f', val:'* 3/4', type:'f', label:'<div class="fraction"><div class="top">3</div><div class="bottom">4</div></div>', targetOp:'×', invertedLabel: '<div class="fraction"><div class="top">4</div><div class="bottom">3</div></div>'}, {id:'A', val:'A', type:'v', label:'A'}], [{id:'r', val:'15', type:'res', label:'15'}], ['f'], ['20']),
+            createQ(3, "A 除以 二分之一 等於 10。", [{id:'A', val:'A', type:'v', label:'A'}, {id:'m', val:'÷ 1/2', type:'m', label:'÷ <div class="fraction"><div class="top">1</div><div class="bottom">2</div></div>', targetOp:'×'}], [{id:'r', val:'10', type:'res', label:'10'}], ['m'], ['5']),
+
+            // Level 4: 小數
+            createQ(4, "A 加 1.2 等於 3.5。", [{id:'A', val:'A', type:'v', label:'A'}, {id:'c', val:'+ 1.2', type:'c', label:'+ 1.2', targetOp:'-'}], [{id:'r', val:'3.5', type:'res', label:'3.5'}], ['c'], ['2.3']),
+            createQ(4, "A 減 0.4 等於 1.8。", [{id:'A', val:'A', type:'v', label:'A'}, {id:'c', val:'- 0.4', type:'c', label:'- 0.4', targetOp:'+'}], [{id:'r', val:'1.8', type:'res', label:'1.8'}], ['c'], ['2.2']),
+            createQ(4, "A 乘 0.5 等於 10。", [{id:'m', val:'0.5', type:'m', label:'0.5', targetOp:'÷'}, {id:'A', val:'A', type:'v', label:'A'}], [{id:'r', val:'10', type:'res', label:'10'}], ['m'], ['20']),
+            createQ(4, "A 除以 0.2 等於 15。", [{id:'A', val:'A', type:'v', label:'A'}, {id:'m', val:'÷ 0.2', type:'m', label:'÷ 0.2', targetOp:'×'}], [{id:'r', val:'15', type:'res', label:'15'}], ['m'], ['3']),
+
+            // Level 5: 百分數 (回歸基本結構：加、減、乘、除，右邊全部為整數)
+            createQ(5, "A 加 10% 等於 1。", [{id:'A', val:'A', type:'v', label:'A'}, {id:'c', val:'+ 10%', type:'c', label:'+ 10%', targetOp:'-'}], [{id:'r', val:'1', type:'res', label:'1'}], ['c'], ['0.9 (或 90%)']),
+            createQ(5, "A 減 25% 等於 2。", [{id:'A', val:'A', type:'v', label:'A'}, {id:'c', val:'- 25%', type:'c', label:'- 25%', targetOp:'+'}], [{id:'r', val:'2', type:'res', label:'2'}], ['c'], ['2.25 (或 225%)']),
+            createQ(5, "A 乘 20% 等於 10。", [{id:'m', val:'20%', type:'m', label:'20%', targetOp:'÷'}, {id:'A', val:'A', type:'v', label:'A'}], [{id:'r', val:'10', type:'res', label:'10'}], ['m'], ['50']),
+            createQ(5, "A 除以 50% 等於 6。", [{id:'A', val:'A', type:'v', label:'A'}, {id:'m', val:'÷ 50%', type:'m', label:'÷ 50%', targetOp:'×'}], [{id:'r', val:'6', type:'res', label:'6'}], ['m'], ['3']),
+        ];
+
+        function addHistory(leftArr, rightArr, isFinal = false) {
+            const historyBox = document.getElementById('equation-history');
+            const leftHtml = leftArr.map(i => `<span class="mx-0.5">${i.label}</span>`).join('');
+            const rightHtml = rightArr.map(i => `<span class="mx-0.5">${i.label}</span>`).join('');
+            const row = document.createElement('div');
+            row.className = `eq-row history-line ${isFinal ? 'font-bold text-emerald-600' : 'text-slate-400'}`;
+            row.innerHTML = `<div class="eq-left-part">${leftHtml}</div><div class="eq-center-part">=</div><div class="eq-right-part">${rightHtml}</div>`;
+            historyBox.appendChild(row);
+            historyBox.scrollTop = historyBox.scrollHeight;
+        }
+
+        function startLevel(idx) {
+            if (idx >= rawData.length) {
+                timerRunning = false;
+                document.getElementById('finish-screen').classList.remove('hidden');
+                return;
+            }
+            currentIdx = idx;
+            solvedSteps = 0;
+            isLocked = false;
+            const q = rawData[idx];
+            
+            document.querySelectorAll('.lv-btn').forEach(b => b.classList.remove('active'));
+            const btn = document.getElementById(`btn-lv-${q.level}`);
+            if(btn) btn.classList.add('active');
+
+            document.getElementById('difficulty-label').innerText = `Level ${q.level}`;
+            document.getElementById('progress').innerText = `${(idx % QUESTIONS_PER_LEVEL) + 1} / ${QUESTIONS_PER_LEVEL}`;
+            document.getElementById('question-text').innerHTML = q.text;
+            document.getElementById('equation-history').innerHTML = ''; 
+            document.getElementById('play-area').classList.remove('locked');
+            document.getElementById('main-equation-box').classList.remove('success-glow');
+            document.getElementById('hint').classList.remove('hidden');
+            document.getElementById('status-msg').classList.add('hidden');
+            document.getElementById('next-btn').classList.add('hidden');
+            
+            currentEqLeft = JSON.parse(JSON.stringify(q.left));
+            currentEqRight = JSON.parse(JSON.stringify(q.right));
+            
+            addHistory(currentEqLeft, currentEqRight);
+            render();
+            if(!timerRunning) { startTime = Date.now(); timerRunning = true; updateTimer(); }
+        }
+
+        function updateTimer() {
+            if (!timerRunning) return;
+            document.getElementById('timer').innerText = ((Date.now() - startTime) / 1000).toFixed(2);
+            requestAnimationFrame(updateTimer);
+        }
+
+        function jumpToLevel(lv) {
+            startLevel((lv - 1) * QUESTIONS_PER_LEVEL);
+        }
+
+        function render() {
+            const leftEl = document.getElementById('eq-left');
+            const rightEl = document.getElementById('eq-right');
+            leftEl.innerHTML = ''; rightEl.innerHTML = '';
+
+            currentEqLeft.forEach(item => {
+                const div = document.createElement('div');
+                div.className = `term-card px-2 py-1.5 md:px-3 md:py-2 rounded-xl font-bold shadow-sm border-b-4 text-xs md:text-sm lg:text-base ${getStyle(item.type)}`;
+                div.innerHTML = item.label;
+                if (['c', 'm', 'f'].includes(item.type)) {
+                    div.classList.add('cursor-pointer', 'active:scale-90');
+                    div.onclick = () => !isLocked && handleItemClick(item);
+                }
+                leftEl.appendChild(div);
+            });
+
+            currentEqRight.forEach(item => {
+                const span = document.createElement('span');
+                span.className = `mx-1 font-bold text-sm md:text-base transition-all duration-300`;
+                span.innerHTML = item.label;
+                rightEl.appendChild(span);
+            });
+        }
+
+        function getStyle(type) {
+            if(type === 'v') return 'text-orange-500 bg-orange-50 border-orange-200';
+            if(type === 'b') return 'text-slate-300 border-transparent bg-transparent shadow-none border-b-0 px-0.5';
+            return 'bg-white text-indigo-600 border-indigo-200 hover:border-indigo-400 hover:bg-indigo-50';
+        }
+
+        function handleItemClick(item) {
+            const q = rawData[currentIdx];
+            if (item.id !== q.steps[solvedSteps]) return;
+            executeMove(item);
+        }
+
+        async function executeMove(item) {
+            isLocked = true;
+            document.getElementById('play-area').classList.add('locked');
+            document.getElementById('status-msg').classList.remove('hidden');
+            document.getElementById('step-timer-container').classList.remove('hidden');
+            document.getElementById('hint').classList.add('hidden');
+
+            const index = currentEqLeft.findIndex(i => i.id === item.id);
+            currentEqLeft.splice(index, 1);
+            
+            document.getElementById('status-text').innerText = "正在移項變號...";
+            
+            let moveLabel = "";
+            if (item.type === 'f') {
+                moveLabel = `<span class="text-rose-500 mx-1">×</span> ${item.invertedLabel}`;
+            } else {
+                let cleanVal = item.label;
+                // 處理 A 代數與簡化百分比標籤
+                if (cleanVal.includes('A')) {
+                    cleanVal = cleanVal.replace('A', '').replace('(', '').replace(')', '').trim();
+                }
+                
+                if (cleanVal.includes('fraction')) {
+                    cleanVal = cleanVal.replace(/^[+×÷\-\s]*/, '').trim();
+                } else {
+                    cleanVal = cleanVal.replace(/[+×÷\-\s]/g, '');
+                }
+                moveLabel = `<span class="text-rose-500 mx-1">${item.targetOp}</span> ${cleanVal}`;
+            }
+            
+            currentEqRight.push({ id: 'temp', label: moveLabel });
+            render();
+            
+            // 這裡記錄當下的「移項步驟（中間算式）」
+            addHistory(currentEqLeft, currentEqRight); 
+            await startStepCountdown(MOVE_TIME);
+
+            document.getElementById('status-text').innerText = "運算得出結果...";
+            const q = rawData[currentIdx];
+            const finalVal = q.finalAnswers[solvedSteps];
+            
+            currentEqRight = [{ id: 'r', val: finalVal, type: 'res', label: finalVal }];
+            
+            // 處理括號消除
+            const hasOuterOp = currentEqLeft.some(i => ['m','f'].includes(i.type));
+            if (!hasOuterOp) {
+                currentEqLeft = currentEqLeft.filter(i => i.type !== 'b');
+                currentEqLeft.forEach(it => {
+                   if (it.label.includes('(')) {
+                       it.label = it.label.replace('(', '').replace(')', '');
+                   }
+                });
+            }
+            
+            render();
+            
+            // 算式運算得出結果後才記錄，完全杜絕重覆
+            addHistory(currentEqLeft, currentEqRight, true); 
+            await startStepCountdown(CALC_TIME);
+
+            solvedSteps++;
+            score += 10;
+            document.getElementById('score').innerText = score;
+
+            if (solvedSteps >= q.steps.length) {
+                document.getElementById('status-text').innerText = "這題完成了！";
+                document.getElementById('main-equation-box').classList.add('success-glow');
+                document.getElementById('next-btn').classList.remove('hidden');
+                document.getElementById('step-timer-container').classList.add('hidden');
+            } else {
+                document.getElementById('status-msg').classList.add('hidden');
+                document.getElementById('step-timer-container').classList.add('hidden');
+                document.getElementById('play-area').classList.remove('locked');
+                document.getElementById('hint').classList.remove('hidden');
+                isLocked = false;
+                render();
+            }
+        }
+
+        function nextQuestion() {
+            startLevel(currentIdx + 1);
+        }
+
+        function startStepCountdown(ms) {
+            return new Promise(resolve => {
+                const bar = document.getElementById('step-progress');
+                bar.style.transition = 'none'; bar.style.width = '0%';
+                setTimeout(() => {
+                    bar.style.transition = `width ${ms}ms linear`;
+                    bar.style.width = '100%';
+                }, 10);
+                setTimeout(resolve, ms);
+            });
+        }
+
+        function resetGame() {
+            score = 0; currentIdx = 0; timerRunning = false;
+            document.getElementById('score').innerText = '0';
+            document.getElementById('finish-screen').classList.add('hidden');
+            startLevel(0);
+        }
+
+        window.onload = () => startLevel(0);
+    </script>
+</body>
+</html>
